@@ -1,5 +1,6 @@
 import os
 import json
+import time
 import streamlit as st
 from pypdf import PdfReader
 from google import genai
@@ -8,8 +9,24 @@ from google.genai import types
 # ------------------------------------------------------------------
 # SETTINGS
 # ------------------------------------------------------------------
-MODEL = "gemini-3.5-flash-lite"   # agar model error aaye to AI Studio ke "Get code" wala naam yahan likho
+MODELS = [os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite"), "gemini-3.1-flash-lite"]
 client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+
+def generate(contents, config):
+    """Retries when Google is busy, then tries the backup model."""
+    last_error = None
+    for model in MODELS:
+        for attempt in range(3):
+            try:
+                return client.models.generate_content(model=model, contents=contents, config=config)
+            except Exception as e:
+                last_error = e
+                msg = str(e)
+                if "503" in msg or "UNAVAILABLE" in msg or "429" in msg:
+                    time.sleep(2 * (attempt + 1))
+                    continue
+                break
+    raise last_error
 
 st.set_page_config(page_title="StudyBuddy", page_icon="📚", layout="wide")
 st.title("📚 StudyBuddy")
@@ -40,7 +57,7 @@ def ask_ai(prompt, system, as_json=False):
         system_instruction=system,
         response_mime_type="application/json" if as_json else None,
     )
-    response = client.models.generate_content(model=MODEL, contents=prompt, config=config)
+    response = generate(prompt, config)
     return json.loads(response.text) if as_json else response.text
 
 
@@ -184,11 +201,7 @@ with tab_ask:
             for m in st.session_state.chat
         ]
         try:
-            response = client.models.generate_content(
-                model=MODEL,
-                contents=history,
-                config=types.GenerateContentConfig(system_instruction=SYSTEM),
-            )
+           response = generate(history, types.GenerateContentConfig(system_instruction=SYSTEM))
             answer = response.text
         except Exception as e:
             answer = f"Error aaya: {e}"
