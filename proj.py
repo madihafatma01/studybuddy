@@ -201,7 +201,7 @@ with tab_ask:
             for m in st.session_state.chat
         ]
         try:
-           response = generate(history, types.GenerateContentConfig(system_instruction=SYSTEM))
+            response = generate(history, types.GenerateContentConfig(system_instruction=SYSTEM))
             answer = response.text
         except Exception as e:
             answer = f"Error aaya: {e}"
